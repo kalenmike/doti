@@ -42,7 +42,7 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.action == "migrate":
-        handle_migrate(args.config)
+        handle_migrate(args.config, args.source)
     elif args.action == "manage":
         handle_manage(args.config, args.source)
 
@@ -74,7 +74,7 @@ def handle_manage(config: Optional[str], source: Optional[str]) -> None:
     tui = TUI(cfg)
     doti = Doti(cfg)
 
-    source_files = doti.get_source_tree().get_tree()
+    source_files = doti.source_inclusive().files
 
     selection = tui.render(source_files)
 

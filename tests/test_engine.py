@@ -206,14 +206,14 @@ class TestDotiTreeOperations:
 
             yield doti, source, target
 
-    def test_get_source_tree(self, populated_doti):
+    def test_source_inclusive(self, populated_doti):
         """Test get_source_only returns nodes from source."""
         doti, _, _ = populated_doti
-        result = doti.get_source_tree()
+        result = doti.source_inclusive()
 
-        assert ".bashrc" in result.get_tree()
-        assert ".config" in result.get_tree()
-        assert ".config/nvim" in result.get_tree()
+        assert ".bashrc" in result.files
+        assert ".config" in result.files
+        assert ".config/nvim" in result.files
 
     def test_get_target_only_empty(self, populated_doti):
         """Test get_target_only returns empty when target is empty."""
@@ -232,13 +232,13 @@ class TestDotiTreeOperations:
             settings = SettingsManager(config=str(config), source=str(source))
             doti = Doti(settings)
 
-            result = doti.get_target_tree().get_tree()
+            result = doti.target_only().files
             assert len(result) == 0
 
     def test_flatten_tree(self, populated_doti):
         """Test flatten_tree returns list of all nodes."""
         doti, _, _ = populated_doti
-        source_only = doti.get_source_tree().get_tree()
+        source_only = doti.source_inclusive().files
         flat = doti.flatten_tree(source_only)
 
         assert len(flat) >= 3
@@ -277,7 +277,7 @@ class TestDotiPlanCalculation:
         """Test calculating plan to add new symlinks."""
         doti, source, _ = doti_with_symlink
 
-        source_only = doti.get_source_tree().get_tree()
+        source_only = doti.source_inclusive().files
         selected = list(source_only.values())
 
         plan = doti.calculate_plan(source_only, selected)
@@ -305,7 +305,7 @@ class TestDotiPlanCalculation:
             settings = SettingsManager(config=str(config), source=str(source))
             doti = Doti(settings)
 
-            source_only = doti.get_source_tree().get_tree()
+            source_only = doti.source_inclusive().files
 
             plan = doti.calculate_plan(source_only, [])
             remove_changes = [n for n in plan if n.change == ChangeType.REMOVE]
@@ -315,7 +315,7 @@ class TestDotiPlanCalculation:
         """Test calculating plan with no changes."""
         doti, source, _ = doti_with_symlink
 
-        source_only = doti.get_source_tree().get_tree()
+        source_only = doti.source_inclusive().files
         selected = list(source_only.values())
 
         plan = doti.calculate_plan(source_only, selected)

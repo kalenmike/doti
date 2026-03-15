@@ -79,7 +79,8 @@ class ConfigTree:
         self.source_keys: Set[str] = set()
         self.target_keys: Set[str] = set()
 
-    def get_tree(self) -> Dict[str, ConfigNode]:
+    @property
+    def files(self) -> Dict[str, ConfigNode]:
         """Get all nodes in the tree."""
         return self._nodes
 
@@ -151,26 +152,27 @@ class ConfigTree:
         self.add_node(node, origin)
         return node
 
-    def get_source_tree(self) -> "ConfigTree":
-        """Get tree containing only nodes from source (not in target)."""
-        source_only_keys = self.source_keys - self.target_keys
+    def source_inclusive(self) -> "ConfigTree":
+        # TODO(zen): improve this docstring
+        """Get tree containing all source files and shared files, excluding those exclusive to the target."""
+        without_target_only = self.source_keys - self.target_keys
 
-        return self.get_filtered_tree(source_only_keys, NodeOrigin.SOURCE)
+        return self.filter(without_target_only, NodeOrigin.SOURCE)
 
-    def get_target_tree(self) -> "ConfigTree":
+    def target_only(self, include_links=False) -> "ConfigTree":
         """Get tree containing only nodes from target (not in source)."""
         target_only_keys = self.target_keys - self.source_keys
 
-        return self.get_filtered_tree(target_only_keys, NodeOrigin.TARGET)
+        if not include_links:
+            return self.filter(
+                target_only_keys,
+                NodeOrigin.TARGET,
+                lambda node: node.is_symlink is False,
+            )
 
-    def get_target_hard_tree(self) -> "ConfigTree":
-        """Get tree containing only symlink nodes from target."""
-        target_only_keys = self.target_keys - self.source_keys
-        return self.get_filtered_tree(
-            target_only_keys, NodeOrigin.TARGET, lambda node: node.is_symlink is True
-        )
+        return self.filter(target_only_keys, NodeOrigin.TARGET)
 
-    def get_filtered_tree(
+    def filter(
         self, keys: Set[str], origin: NodeOrigin, filter_func=None
     ) -> "ConfigTree":
         """Get a filtered tree based on keys and optional filter function.

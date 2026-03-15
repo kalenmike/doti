@@ -142,7 +142,7 @@ class TestConfigTree:
         """Test get_tree returns empty dict initially."""
         source, target = temp_dirs
         tree = ConfigTree(source, target)
-        assert tree.get_tree() == {}
+        assert tree.files == {}
 
     def test_add_node_source(self, config_tree):
         """Test adding a node from source."""
@@ -208,17 +208,17 @@ class TestConfigTree:
 
         assert new_tree.origins[NodeOrigin.SOURCE] == source
         assert new_tree.origins[NodeOrigin.TARGET] == target
-        assert new_tree.get_tree() == {}
+        assert new_tree.files == {}
 
-    def test_get_source_tree(self, config_tree):
+    def test_source_inclusive(self, config_tree):
         """Test getting source-only tree (files only in source)."""
-        source_tree = config_tree.get_source_tree()
+        source_tree = config_tree.source_inclusive()
         assert ".config" in source_tree.source_keys
         assert ".bashrc" not in source_tree.source_keys
 
-    def test_get_target_tree(self, config_tree):
+    def test_target_only(self, config_tree):
         """Test getting target-only tree (files only in target)."""
-        target_tree = config_tree.get_target_tree()
+        target_tree = config_tree.target_only()
         assert ".zshrc" in target_tree.target_keys
         assert ".bashrc" not in target_tree.target_keys
 

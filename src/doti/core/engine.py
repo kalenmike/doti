@@ -187,13 +187,13 @@ class Doti:
         self.scan_source()
         self.scan_target()
 
-    def get_source_tree(self) -> ConfigTree:
+    def source_inclusive(self) -> ConfigTree:
         """Get the source-only configuration tree (files only in source)."""
-        return self.tree.get_source_tree()
+        return self.tree.source_inclusive()
 
-    def get_target_tree(self) -> ConfigTree:
+    def target_only(self) -> ConfigTree:
         """Get the target-only configuration tree (files only in target)."""
-        return self.tree.get_target_tree()
+        return self.tree.target_only()
 
     def scan_source(self) -> None:
         """
