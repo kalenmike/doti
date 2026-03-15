@@ -23,12 +23,14 @@ class NodeOrigin(Enum):
 
 @dataclass
 class ConfigNode:
+    # TODO(zen): update doctring
     """
     Represents a single configuration file or directory in the Doti tree.
 
     Attributes:
         name: The filename or directory name.
-        relative_path: Path relative to the root (source or target).
+        src_rel_path: Path relative to the root (source).
+        dst_rel_path: Path relative to the root (target).
         is_dir: Whether this node is a directory.
         in_source: Whether this node exists in the source dotfiles directory.
         in_target: Whether this node exists in the target (home) directory.
@@ -39,7 +41,8 @@ class ConfigNode:
     """
 
     name: str
-    relative_path: Path
+    src_rel_path: Optional[Path] = None
+    dst_rel_path: Optional[Path] = None
     is_dir: bool = False
     in_source: bool = False
     in_target: bool = False
@@ -101,6 +104,7 @@ class ConfigTree:
         Returns:
             Path relative to the origin root.
         """
+
         return item.relative_to(self.origins[origin])
 
     def add_node(self, node: ConfigNode, origin: NodeOrigin) -> None:
@@ -127,17 +131,16 @@ class ConfigTree:
         Returns:
             A new ConfigNode instance.
         """
-        return ConfigNode(
+        node = ConfigNode(
             name=name,
-            relative_path=self.get_relative_path(item, origin),
             is_dir=item.is_dir(),
-            in_source=(origin == NodeOrigin.SOURCE),
-            in_target=(origin == NodeOrigin.TARGET),
         )
 
-    def create_and_add_node(
-        self, name: str, item: Path, origin: NodeOrigin
-    ) -> ConfigNode:
+        self.update_origin_specific(node, item, origin)
+
+        return node
+
+    def upsert_node(self, name: str, item: Path, origin: NodeOrigin) -> ConfigNode:
         """Create and add a node to the tree.
 
         Args:
@@ -148,9 +151,25 @@ class ConfigTree:
         Returns:
             The created ConfigNode.
         """
-        node = self.create_node(name, item, origin)
-        self.add_node(node, origin)
+        node = self._nodes.get(name)
+
+        if not node:
+            node = self.create_node(name, item, origin)
+            self.add_node(node, origin)
+            return node
+
+        self.update_origin_specific(node, item, origin)
+
         return node
+
+    def update_origin_specific(self, node, item, origin):
+        # TODO(zen): add docstring and type hints
+        if origin == NodeOrigin.SOURCE:
+            node.src_rel_path = self.get_relative_path(item, origin)
+            node.in_source = True
+        elif origin == NodeOrigin.TARGET:
+            node.dst_rel_path = self.get_relative_path(item, origin)
+            node.in_target = True
 
     def source_inclusive(self) -> "ConfigTree":
         # TODO(zen): improve this docstring
@@ -171,6 +190,16 @@ class ConfigTree:
             )
 
         return self.filter(target_only_keys, NodeOrigin.TARGET)
+
+    def shared(self) -> Dict[str, ConfigNode]:
+        # TODO(zen): add docstring and type hints
+        shared_names = self.source_keys - self.target_keys
+
+        return {
+            name: node
+            for name in shared_names
+            if (node := self._nodes.get(name)) and node.in_target
+        }
 
     def filter(
         self, keys: Set[str], origin: NodeOrigin, filter_func=None

@@ -150,7 +150,7 @@ class TUI:
         parent_map = defaultdict(list)
         for node in nodes.values():
             # Get the directory part of the path
-            parent = str(Path(node.relative_path).parent)
+            parent = str(Path(node.src_rel_path).parent)
             parent_map[parent].append(node)
 
         # 2. Define the recursive UI builder
@@ -167,7 +167,9 @@ class TUI:
 
                 status_icon = f" {self.cfg.link_icon}" if node.is_symlink else ""
                 backup_icon = f" {self.cfg.backup_icon}" if node.has_backup else ""
-                display_name = Path(node.relative_path).name
+                display_name = (
+                    node.name if parent == "." else Path(node.src_rel_path).name
+                )
 
                 if node.is_dir and current_depth == 0:
                     choices.append(
@@ -175,7 +177,7 @@ class TUI:
                     )
                     new_prefix = prefix + ("    " if is_last else "│   ")
                     choices.extend(
-                        render(str(node.relative_path), new_prefix, current_depth + 1)
+                        render(str(node.src_rel_path), new_prefix, current_depth + 1)
                     )
                 else:
                     choices.append(
@@ -215,7 +217,7 @@ class TUI:
         """
         tree_map: Dict[str, List[ConfigNode]] = {}
         for node in plan:
-            parent = str(node.relative_path.parent)
+            parent = str(node.src_rel_path.parent)
             if parent not in tree_map:
                 tree_map[parent] = []
             tree_map[parent].append(node)
@@ -241,7 +243,7 @@ class TUI:
 
                 action = "[+]" if node.change == ChangeType.ADD else "[-]"
 
-                display_name = Path(node.relative_path).name
+                display_name = Path(node.src_rel_path).name
 
                 secondary = ""
                 if node.change == ChangeType.ADD and node.in_target:

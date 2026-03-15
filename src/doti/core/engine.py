@@ -1,6 +1,6 @@
 """Core engine for Doti dotfile management."""
 
-from doti.utils.data import ConfigNode, ChangeType, ConfigTree
+from doti.utils.data import ConfigNode, ChangeType, ConfigTree, NodeOrigin
 from doti.core.settings import SettingsManager
 from pathlib import Path
 from typing import Dict, List, Set
@@ -79,7 +79,8 @@ class Doti:
         backup = self.get_backup_path(target)
         return backup.exists()
 
-    def has_symlink(self, source: Path, target: Path) -> bool:
+    def is_linked_to_src(self, node: ConfigNode) -> bool:
+        # TODO(zen): update docstring
         """
         Check if target is a symlink pointing to source.
 
@@ -93,9 +94,17 @@ class Doti:
         Raises:
             ValueError: If source and target are the same path.
         """
-        if source == target:
+
+        if node.src_rel_path == node.dst_rel_path:
             raise ValueError("Source and Target cannot be the same!\n")
-        return target.is_symlink() and target.resolve() == source.resolve()
+
+        if node.src_rel_path is None or node.dst_rel_path is None:
+            raise ValueError("There is nothing to compare!\n")
+
+        src_path = self.cfg.source / node.src_rel_path
+        dst_path = self.cfg.target / node.dst_rel_path
+
+        return dst_path.is_symlink() and dst_path.resolve() == src_path.resolve()
 
     def create_symlink(self, source: Path, target: Path) -> None:
         """
@@ -187,6 +196,8 @@ class Doti:
         self.scan_source()
         self.scan_target()
 
+        self.reconcile_tree()
+
     def source_inclusive(self) -> ConfigTree:
         """Get the source-only configuration tree (files only in source)."""
         return self.tree.source_inclusive()
@@ -195,65 +206,65 @@ class Doti:
         """Get the target-only configuration tree (files only in target)."""
         return self.tree.target_only()
 
+    def normalize_name(self, item, origin):
+        # TODO(zen): add docstring and typehints
+        if origin != ConfigTree.SOURCE:
+            return item.name
+
+        prefix = self.get_dot_prefix(item.name)
+        return f"{prefix}{item.name}"
+
+    def scan_directory(self, root: Path, origin: NodeOrigin, filter_func=None) -> None:
+        # TODO(zen): add docstrings and type hints
+        for item in root.iterdir():
+            if filter_func and not filter_func(item):
+                continue
+
+            name = self.normalize_name(item, origin)
+            node = self.tree.upsert_node(name, item, origin)
+
+            if node.is_dir and (
+                origin == ConfigTree.SOURCE or name in self.allowed_dirs
+            ):
+                if origin == ConfigTree.SOURCE:
+                    self.allowed_dirs.add(node.name)
+                for sub_item in item.iterdir():
+                    child_name = f"{name}/{sub_item.name}"
+                    self.tree.upsert_node(child_name, sub_item, origin)
+
     def scan_source(self) -> None:
         """
         Scan the source directory and populate the configuration tree.
 
         Only scans root level and one level of subdirectories.
         """
-        for item in self.cfg.source.iterdir():
-            prefix = self.get_dot_prefix(item.name)
-            name = f"{prefix}{item.name}"
-
-            node = self.tree.create_and_add_node(name, item, ConfigTree.SOURCE)
-
-            if node.is_dir:
-                self.allowed_dirs.add(name)
-                for sub_item in item.iterdir():
-                    self.tree.create_and_add_node(
-                        f"{name}/{sub_item.name}", sub_item, ConfigTree.SOURCE
-                    )
+        self.scan_directory(self.cfg.source, ConfigTree.SOURCE)
 
     def scan_target(self) -> None:
         """
         Scan the target (home) directory and update the configuration tree.
 
-        Identifies symlinks and backups, and detects files only in target.
+        Only scans root level and one level of subdirectories if in allowed_dirs.
         """
-        for item in self.cfg.target.iterdir():
-            if not item.name.startswith(".") and item.name not in self.allowed_dirs:
+        self.scan_directory(self.cfg.target, ConfigTree.TARGET, self.is_managed_target)
+
+    def is_managed_target(self, item: Path) -> bool:
+        # TODO(zen): add doctrings and typehints
+        return item.name.startswith(".") or item.name in self.allowed_dirs
+
+    def reconcile_tree(self):
+        # TODO(zen): add docstring
+        for node in self.tree.shared().values():
+            is_linked = self.is_linked_to_src(node)
+
+            node.is_symlink = is_linked
+            if not is_linked:
                 continue
 
-            node = self.tree.get_node(item.name)
-            if not node:
-                node = self.tree.create_and_add_node(item.name, item, ConfigTree.TARGET)
+            if not node.dst_rel_path:
+                raise ValueError("[Critical Error] Destination path does not exist.")
 
-            else:
-                has_symlink = self.has_symlink(
-                    self.cfg.source / node.relative_path, item
-                )
-                node.is_symlink = has_symlink
-                if has_symlink:
-                    node.has_backup = self.has_backup(item)
-                node.in_target = True
-
-            if node.is_dir and item.name in self.allowed_dirs:
-                for sub_item in item.iterdir():
-                    child = self.tree.get_node(f"{item.name}/{sub_item.name}")
-                    if not child:
-                        self.tree.create_and_add_node(
-                            f"{item.name}/{sub_item.name}",
-                            sub_item,
-                            ConfigTree.TARGET,
-                        )
-                    else:
-                        child.in_target = True
-                        has_symlink = self.has_symlink(
-                            self.cfg.source / child.relative_path, sub_item
-                        )
-                        child.is_symlink = has_symlink
-                        if has_symlink:
-                            child.has_backup = self.has_backup(sub_item)
+            node.has_backup = self.has_backup(node.dst_rel_path)
 
     def flatten_tree(self, nodes: Dict[str, ConfigNode]) -> List[ConfigNode]:
         """
@@ -290,7 +301,7 @@ class Doti:
         Returns:
             List of nodes with change type set.
         """
-        selected_paths = {node.relative_path for node in selected_nodes}
+        selected_paths = {node.src_rel_path for node in selected_nodes}
 
         available_nodes = self.flatten_tree(all_available_nodes)
 
@@ -298,7 +309,7 @@ class Doti:
 
         for node in available_nodes:
             is_currently_active = node.is_symlink
-            is_now_selected = node.relative_path in selected_paths
+            is_now_selected = node.src_rel_path in selected_paths
 
             if is_now_selected != is_currently_active:
                 node.change = ChangeType.ADD if is_now_selected else ChangeType.REMOVE
@@ -314,9 +325,9 @@ class Doti:
             nodes: List of nodes with change type set to apply.
         """
         for node in nodes:
-            prefix = self.get_dot_prefix(node.relative_path)
-            src = self.cfg.source / node.relative_path
-            dst = self.cfg.target / Path(f"{prefix}{node.relative_path}")
+            prefix = self.get_dot_prefix(node.src_rel_path)
+            src = self.cfg.source / node.src_rel_path
+            dst = self.cfg.target / Path(f"{prefix}{node.src_rel_path}")
 
             if node.change == ChangeType.ADD:
                 if node.in_target:

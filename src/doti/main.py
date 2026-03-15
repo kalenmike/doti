@@ -52,14 +52,21 @@ def migrate_to_repo() -> None:
     pass
 
 
-def handle_migrate(config_path: Optional[str]) -> None:
+def handle_migrate(config: Optional[str], source: Optional[str]) -> None:
     """
     Handle the migrate action.
 
     Args:
-        config_path: Optional path to configuration file.
+        config: Optional path to configuration file.
+        source: Optional path to dotfiles source directory.
     """
-    pass
+    cfg = SettingsManager(config, source)
+    tui = TUI(cfg)
+    doti = Doti(cfg)
+
+    target_files = doti.target_only().files
+
+    selection = tui.render(target_files)
 
 
 def handle_manage(config: Optional[str], source: Optional[str]) -> None:

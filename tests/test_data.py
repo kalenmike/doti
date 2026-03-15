@@ -42,10 +42,10 @@ class TestConfigNode:
         """Test ConfigNode can be created with required fields."""
         node = ConfigNode(
             name=".bashrc",
-            relative_path=Path(".bashrc"),
+            src_rel_path=Path(".bashrc"),
         )
         assert node.name == ".bashrc"
-        assert node.relative_path == Path(".bashrc")
+        assert node.src_rel_path == Path(".bashrc")
         assert node.is_dir is False
         assert node.in_source is False
         assert node.in_target is False
@@ -58,11 +58,11 @@ class TestConfigNode:
         """Test ConfigNode with all fields specified."""
         child = ConfigNode(
             name="aliases",
-            relative_path=Path(".config/shell/aliases"),
+            src_rel_path=Path(".config/shell/aliases"),
         )
         node = ConfigNode(
             name=".config",
-            relative_path=Path(".config"),
+            src_rel_path=Path(".config"),
             is_dir=True,
             in_source=True,
             in_target=True,
@@ -83,12 +83,12 @@ class TestConfigNode:
 
     def test_config_node_children_default_empty(self):
         """Test children defaults to empty dict."""
-        node = ConfigNode(name="test", relative_path=Path("test"))
+        node = ConfigNode(name="test", src_rel_path=Path("test"))
         assert node.children == {}
 
     def test_config_node_change_type_assignment(self):
         """Test change field accepts ChangeType values."""
-        node = ConfigNode(name="test", relative_path=Path("test"))
+        node = ConfigNode(name="test", src_rel_path=Path("test"))
         node.change = ChangeType.ADD
         assert node.change == ChangeType.ADD
 
@@ -124,10 +124,10 @@ class TestConfigTree:
         target_new = target / ".zshrc"
         target_new.write_text("")
 
-        tree.create_and_add_node(".bashrc", source_file, NodeOrigin.SOURCE)
-        tree.create_and_add_node(".config", source_dir, NodeOrigin.SOURCE)
-        tree.create_and_add_node(".bashrc", target_file, NodeOrigin.TARGET)
-        tree.create_and_add_node(".zshrc", target_new, NodeOrigin.TARGET)
+        tree.upsert_node(".bashrc", source_file, NodeOrigin.SOURCE)
+        tree.upsert_node(".config", source_dir, NodeOrigin.SOURCE)
+        tree.upsert_node(".bashrc", target_file, NodeOrigin.TARGET)
+        tree.upsert_node(".zshrc", target_new, NodeOrigin.TARGET)
 
         return tree
 
@@ -174,18 +174,18 @@ class TestConfigTree:
 
         node = tree.create_node(".bashrc", source_file, NodeOrigin.SOURCE)
         assert node.name == ".bashrc"
-        assert node.relative_path == Path(".bashrc")
+        assert node.src_rel_path == Path(".bashrc")
         assert node.in_source is True
         assert node.in_target is False
 
-    def test_create_and_add_node(self, temp_dirs):
+    def test_upsert_node(self, temp_dirs):
         """Test creating and adding a node."""
         source, target = temp_dirs
         tree = ConfigTree(source, target)
         source_file = source / ".bashrc"
         source_file.write_text("")
 
-        node = tree.create_and_add_node(".bashrc", source_file, NodeOrigin.SOURCE)
+        node = tree.upsert_node(".bashrc", source_file, NodeOrigin.SOURCE)
         assert node is not None
         assert ".bashrc" in tree.source_keys
 
@@ -222,19 +222,19 @@ class TestConfigTree:
         assert ".zshrc" in target_tree.target_keys
         assert ".bashrc" not in target_tree.target_keys
 
-    def test_get_filtered_tree(self, config_tree):
+    def test_filter(self, config_tree):
         """Test filtering tree by keys."""
-        filtered = config_tree.get_filtered_tree({".bashrc"}, NodeOrigin.SOURCE)
+        filtered = config_tree.filter({".bashrc"}, NodeOrigin.SOURCE)
         assert ".bashrc" in filtered.source_keys
         assert ".config" not in filtered.source_keys
 
-    def test_get_filtered_tree_with_filter_func(self, config_tree):
+    def test_filter_with_filter_func(self, config_tree):
         """Test filtering tree with filter function."""
         source_file = config_tree.origins[NodeOrigin.SOURCE] / ".bashrc"
         node = config_tree.get_node(".bashrc")
         node.is_symlink = True
 
-        filtered = config_tree.get_filtered_tree(
+        filtered = config_tree.filter(
             config_tree.source_keys, NodeOrigin.SOURCE, lambda n: n.is_symlink
         )
         assert ".bashrc" in filtered.source_keys
@@ -256,10 +256,10 @@ class TestConfigTree:
         target_file_regular = target / ".profile"
         target_file_regular.write_text("")
 
-        tree.create_and_add_node(".bashrc", source_file, NodeOrigin.SOURCE)
-        tree.create_and_add_node(".bashrc", target_file, NodeOrigin.TARGET)
-        tree.create_and_add_node(".zshrc", target_file_new, NodeOrigin.TARGET)
-        tree.create_and_add_node(".profile", target_file_regular, NodeOrigin.TARGET)
+        tree.upsert_node(".bashrc", source_file, NodeOrigin.SOURCE)
+        tree.upsert_node(".bashrc", target_file, NodeOrigin.TARGET)
+        tree.upsert_node(".zshrc", target_file_new, NodeOrigin.TARGET)
+        tree.upsert_node(".profile", target_file_regular, NodeOrigin.TARGET)
 
         zshrc_node = tree.get_node(".zshrc")
         assert zshrc_node is not None
@@ -269,7 +269,7 @@ class TestConfigTree:
         assert profile_node is not None
         profile_node.is_symlink = False
 
-        hard_tree = tree.get_target_hard_tree()
+        hard_tree = tree.target_only(include_links=True)
         assert ".zshrc" in hard_tree.target_keys
         assert ".profile" not in hard_tree.target_keys
 
@@ -279,25 +279,25 @@ class TestConfigTree:
         tree = ConfigTree(source, target)
 
         tree.add_node(
-            ConfigNode(name=".config", relative_path=Path(".config"), is_dir=True),
+            ConfigNode(name=".config", src_rel_path=Path(".config"), is_dir=True),
             NodeOrigin.SOURCE,
         )
         tree.add_node(
             ConfigNode(
-                name=".config/shell", relative_path=Path(".config/shell"), is_dir=True
+                name=".config/shell", src_rel_path=Path(".config/shell"), is_dir=True
             ),
             NodeOrigin.SOURCE,
         )
         tree.add_node(
             ConfigNode(
                 name=".config/shell/aliases",
-                relative_path=Path(".config/shell/aliases"),
+                src_rel_path=Path(".config/shell/aliases"),
             ),
             NodeOrigin.SOURCE,
         )
         tree.add_node(
             ConfigNode(
-                name=".config/nvim", relative_path=Path(".config/nvim"), is_dir=True
+                name=".config/nvim", src_rel_path=Path(".config/nvim"), is_dir=True
             ),
             NodeOrigin.SOURCE,
         )

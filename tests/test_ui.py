@@ -77,7 +77,7 @@ class TestBuildChoices:
         nodes = {
             ".bashrc": ConfigNode(
                 name=".bashrc",
-                relative_path=Path(".bashrc"),
+                src_rel_path=Path(".bashrc"),
                 in_source=True,
             )
         }
@@ -91,13 +91,13 @@ class TestBuildChoices:
 
         child = ConfigNode(
             name="config",
-            relative_path=Path(".config/config"),
+            src_rel_path=Path(".config/config"),
             in_source=True,
         )
         nodes = {
             ".config": ConfigNode(
                 name=".config",
-                relative_path=Path(".config"),
+                src_rel_path=Path(".config"),
                 is_dir=True,
                 in_source=True,
                 children={"config": child},
@@ -114,7 +114,7 @@ class TestBuildChoices:
         nodes = {
             ".bashrc": ConfigNode(
                 name=".bashrc",
-                relative_path=Path(".bashrc"),
+                src_rel_path=Path(".bashrc"),
                 in_source=True,
                 is_symlink=True,
             )
@@ -131,7 +131,7 @@ class TestBuildChoices:
         nodes = {
             ".bashrc": ConfigNode(
                 name=".bashrc",
-                relative_path=Path(".bashrc"),
+                src_rel_path=Path(".bashrc"),
                 in_source=True,
                 is_symlink=False,
             )
@@ -169,7 +169,7 @@ class TestGetChoices:
         nodes = {
             ".bashrc": ConfigNode(
                 name=".bashrc",
-                relative_path=Path(".bashrc"),
+                src_rel_path=Path(".bashrc"),
                 in_source=True,
             )
         }
@@ -213,7 +213,7 @@ class TestPrintActionPlan:
         nodes = [
             ConfigNode(
                 name=".bashrc",
-                relative_path=Path(".bashrc"),
+                src_rel_path=Path(".bashrc"),
                 change=ChangeType.ADD,
             )
         ]
@@ -228,7 +228,7 @@ class TestPrintActionPlan:
         nodes = [
             ConfigNode(
                 name=".bashrc",
-                relative_path=Path(".bashrc"),
+                src_rel_path=Path(".bashrc"),
                 change=ChangeType.REMOVE,
                 is_symlink=True,
             )
@@ -244,7 +244,7 @@ class TestPrintActionPlan:
         nodes = [
             ConfigNode(
                 name=".bashrc",
-                relative_path=Path(".bashrc"),
+                src_rel_path=Path(".bashrc"),
                 change=ChangeType.ADD,
                 in_target=True,
             )
@@ -261,7 +261,7 @@ class TestPrintActionPlan:
         nodes = [
             ConfigNode(
                 name=".bashrc",
-                relative_path=Path(".bashrc"),
+                src_rel_path=Path(".bashrc"),
                 change=ChangeType.REMOVE,
                 is_symlink=True,
                 has_backup=True,

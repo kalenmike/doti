@@ -105,7 +105,7 @@ class TestHandleManage:
             mock_tui_instance.render.return_value = [
                 ConfigNode(
                     name=".bashrc",
-                    relative_path=Path(".bashrc"),
+                    src_rel_path=Path(".bashrc"),
                     in_source=True,
                 )
             ]
@@ -126,7 +126,7 @@ class TestHandleManage:
             mock_tui_instance.render.return_value = [
                 ConfigNode(
                     name=".bashrc",
-                    relative_path=Path(".bashrc"),
+                    src_rel_path=Path(".bashrc"),
                     in_source=True,
                 )
             ]
@@ -151,7 +151,7 @@ class TestHandleManage:
             mock_tui_instance.render.return_value = [
                 ConfigNode(
                     name=".bashrc",
-                    relative_path=Path(".bashrc"),
+                    src_rel_path=Path(".bashrc"),
                     in_source=True,
                 )
             ]
@@ -222,9 +222,9 @@ class TestFullUserFlow:
 
         doti.process_plan([node])
 
-        expected_link = target / node.relative_path
+        expected_link = target / node.src_rel_path
         assert expected_link.is_symlink()
-        assert expected_link.resolve() == source / node.relative_path
+        assert expected_link.resolve() == source / node.src_rel_path
 
     def test_full_flow_remove_symlink(self, setup_test_env):
         """Test removing a symlink through the full flow."""
