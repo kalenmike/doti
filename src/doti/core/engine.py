@@ -3,7 +3,7 @@
 from doti.utils.data import ConfigNode, ChangeType, ConfigTree, NodeOrigin
 from doti.core.settings import SettingsManager
 from pathlib import Path
-from typing import Dict, List, Set
+from typing import Callable, Dict, List, Optional, Set
 
 
 class Doti:
@@ -80,19 +80,16 @@ class Doti:
         return backup.exists()
 
     def is_linked_to_src(self, node: ConfigNode) -> bool:
-        # TODO(zen): update docstring
-        """
-        Check if target is a symlink pointing to source.
+        """Check if target is a symlink pointing to source.
 
         Args:
-            source: Expected source path.
-            target: Target path to check.
+            node: The ConfigNode to check.
 
         Returns:
             True if target is a symlink to source.
 
         Raises:
-            ValueError: If source and target are the same path.
+            ValueError: If source and target are the same path or missing.
         """
 
         if node.src_rel_path == node.dst_rel_path:
@@ -206,16 +203,35 @@ class Doti:
         """Get the target-only configuration tree (files only in target)."""
         return self.tree.target_only()
 
-    def normalize_name(self, item, origin):
-        # TODO(zen): add docstring and typehints
+    def normalize_name(self, item: Path, origin: NodeOrigin) -> str:
+        """Normalize the name of an item based on its origin.
+
+        Args:
+            item: The path item to normalize.
+            origin: The origin (SOURCE or TARGET) of the item.
+
+        Returns:
+            The normalized name, with dot prefix for source files.
+        """
         if origin != ConfigTree.SOURCE:
             return item.name
 
         prefix = self.get_dot_prefix(item.name)
         return f"{prefix}{item.name}"
 
-    def scan_directory(self, root: Path, origin: NodeOrigin, filter_func=None) -> None:
-        # TODO(zen): add docstrings and type hints
+    def scan_directory(
+        self,
+        root: Path,
+        origin: NodeOrigin,
+        filter_func: Optional[Callable[[Path], bool]] = None,
+    ) -> None:
+        """Scan a directory and build the configuration tree.
+
+        Args:
+            root: The root directory to scan.
+            origin: The origin (SOURCE or TARGET) for the scanned items.
+            filter_func: Optional filter function to include/exclude items.
+        """
         for item in root.iterdir():
             if filter_func and not filter_func(item):
                 continue
@@ -249,11 +265,22 @@ class Doti:
         self.scan_directory(self.cfg.target, ConfigTree.TARGET, self.is_managed_target)
 
     def is_managed_target(self, item: Path) -> bool:
-        # TODO(zen): add doctrings and typehints
+        """Check if a target item is managed by Doti.
+
+        Args:
+            item: The path item to check.
+
+        Returns:
+            True if the item starts with a dot or is in allowed_dirs.
+        """
         return item.name.startswith(".") or item.name in self.allowed_dirs
 
-    def reconcile_tree(self):
-        # TODO(zen): add docstring
+    def reconcile_tree(self) -> None:
+        """Reconcile the configuration tree by checking symlink status.
+
+        Updates the is_symlink attribute for each shared node based on
+        whether the target is actually linked to the source.
+        """
         for node in self.tree.shared().values():
             is_linked = self.is_linked_to_src(node)
 

@@ -23,14 +23,13 @@ class NodeOrigin(Enum):
 
 @dataclass
 class ConfigNode:
-    # TODO(zen): update doctring
     """
     Represents a single configuration file or directory in the Doti tree.
 
     Attributes:
         name: The filename or directory name.
-        src_rel_path: Path relative to the root (source).
-        dst_rel_path: Path relative to the root (target).
+        src_rel_path: Path relative to the source root.
+        dst_rel_path: Path relative to the target (home) root.
         is_dir: Whether this node is a directory.
         in_source: Whether this node exists in the source dotfiles directory.
         in_target: Whether this node exists in the target (home) directory.
@@ -162,8 +161,16 @@ class ConfigTree:
 
         return node
 
-    def update_origin_specific(self, node, item, origin):
-        # TODO(zen): add docstring and type hints
+    def update_origin_specific(
+        self, node: ConfigNode, item: Path, origin: NodeOrigin
+    ) -> None:
+        """Update origin-specific attributes of a ConfigNode.
+
+        Args:
+            node: The ConfigNode to update.
+            item: The path item to extract relative path from.
+            origin: The origin (SOURCE or TARGET) to update.
+        """
         if origin == NodeOrigin.SOURCE:
             node.src_rel_path = self.get_relative_path(item, origin)
             node.in_source = True
@@ -172,8 +179,11 @@ class ConfigTree:
             node.in_target = True
 
     def source_inclusive(self) -> "ConfigTree":
-        # TODO(zen): improve this docstring
-        """Get tree containing all source files and shared files, excluding those exclusive to the target."""
+        """Get tree containing all source files and shared files.
+
+        Returns a ConfigTree with all files present in source, excluding
+        files that exist only in target.
+        """
         without_target_only = self.source_keys - self.target_keys
 
         return self.filter(without_target_only, NodeOrigin.SOURCE)
@@ -192,7 +202,11 @@ class ConfigTree:
         return self.filter(target_only_keys, NodeOrigin.TARGET)
 
     def shared(self) -> Dict[str, ConfigNode]:
-        # TODO(zen): add docstring and type hints
+        """Get the shared configuration tree (files in both source and target).
+
+        Returns:
+            A dictionary of ConfigNodes that exist in both source and target.
+        """
         shared_names = self.source_keys - self.target_keys
 
         return {
