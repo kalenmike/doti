@@ -68,6 +68,19 @@ def handle_migrate(config: Optional[str], source: Optional[str]) -> None:
 
     selection = tui.render(target_files)
 
+    if selection is None:
+        print("Selection cancelled.")
+        return
+
+    changes = doti.calculate_migrate_plan(target_files, selection)
+
+    if cfg.confirm_changes:
+        tui.print_action_plan(changes)
+        if tui.confirm("Apply Changes?"):
+            doti.process_migrate_plan(changes)
+    else:
+        doti.process_migrate_plan(changes)
+
 
 def handle_manage(config: Optional[str], source: Optional[str]) -> None:
     """

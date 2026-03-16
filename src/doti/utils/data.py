@@ -36,7 +36,6 @@ class ConfigNode:
         is_symlink: Whether the target is a symlink to the source.
         has_backup: Whether a backup exists for this node.
         change: The type of change to be applied.
-        children: Child nodes if this is a directory.
     """
 
     name: str
@@ -48,7 +47,17 @@ class ConfigNode:
     is_symlink: bool = False
     has_backup: bool = False
     change: Optional[ChangeType] = None
-    children: Dict[str, "ConfigNode"] = field(default_factory=dict)
+
+    @property
+    def rel_path(self) -> Path:
+        # TODO(zen): add docstring
+
+        path = self.dst_rel_path if not self.src_rel_path else self.src_rel_path
+
+        if not path:
+            raise ValueError("[Error] A path has not been set on this node!")
+
+        return path
 
 
 class ConfigTree:
@@ -106,18 +115,13 @@ class ConfigTree:
 
         return item.relative_to(self.origins[origin])
 
-    def add_node(self, node: ConfigNode, origin: NodeOrigin) -> None:
+    def add_node(self, node: ConfigNode) -> None:
         """Add a node to the tree.
 
         Args:
             node: The ConfigNode to add.
-            origin: The origin of the node.
         """
         self._nodes[node.name] = node
-        if origin == NodeOrigin.SOURCE:
-            self.source_keys.add(node.name)
-        elif origin == NodeOrigin.TARGET:
-            self.target_keys.add(node.name)
 
     def create_node(self, name: str, item: Path, origin: NodeOrigin) -> ConfigNode:
         """Create a ConfigNode from a path and origin.
@@ -154,8 +158,7 @@ class ConfigTree:
 
         if not node:
             node = self.create_node(name, item, origin)
-            self.add_node(node, origin)
-            return node
+            self.add_node(node)
 
         self.update_origin_specific(node, item, origin)
 
@@ -174,9 +177,11 @@ class ConfigTree:
         if origin == NodeOrigin.SOURCE:
             node.src_rel_path = self.get_relative_path(item, origin)
             node.in_source = True
+            self.source_keys.add(node.name)
         elif origin == NodeOrigin.TARGET:
             node.dst_rel_path = self.get_relative_path(item, origin)
             node.in_target = True
+            self.target_keys.add(node.name)
 
     def source_inclusive(self) -> "ConfigTree":
         """Get tree containing all source files and shared files.
@@ -184,7 +189,7 @@ class ConfigTree:
         Returns a ConfigTree with all files present in source, excluding
         files that exist only in target.
         """
-        without_target_only = self.source_keys - self.target_keys
+        without_target_only = self.source_keys
 
         return self.filter(without_target_only, NodeOrigin.SOURCE)
 
@@ -196,7 +201,7 @@ class ConfigTree:
             return self.filter(
                 target_only_keys,
                 NodeOrigin.TARGET,
-                lambda node: node.is_symlink is False,
+                lambda node: node.is_symlink is False or node.is_dir is True,
             )
 
         return self.filter(target_only_keys, NodeOrigin.TARGET)
@@ -207,7 +212,7 @@ class ConfigTree:
         Returns:
             A dictionary of ConfigNodes that exist in both source and target.
         """
-        shared_names = self.source_keys - self.target_keys
+        shared_names = self.source_keys & self.target_keys
 
         return {
             name: node
@@ -232,7 +237,7 @@ class ConfigTree:
         for name in keys:
             node = self._nodes[name]
             if filter_func is None or filter_func(node):
-                new_tree.add_node(node, origin=origin)
+                new_tree.add_node(node)
 
         return new_tree
 

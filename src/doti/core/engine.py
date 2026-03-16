@@ -4,6 +4,7 @@ from doti.utils.data import ConfigNode, ChangeType, ConfigTree, NodeOrigin
 from doti.core.settings import SettingsManager
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Set
+import shutil
 
 
 class Doti:
@@ -306,8 +307,6 @@ class Doti:
         flat_list: List[ConfigNode] = []
         for node in nodes.values():
             flat_list.append(node)
-            if node.children:
-                flat_list.extend(self.flatten_tree(node.children))
         return flat_list
 
     def calculate_plan(
@@ -362,6 +361,48 @@ class Doti:
                 self.create_symlink(src, dst)
             elif node.change == ChangeType.REMOVE:
                 self.remove_symlink(dst)
+                # TODO: Add source backup restore
+                # if node.has_backup:
+                #     self.restore_backup(dst)
+
+    def calculate_migrate_plan(
+        self,
+        all_available_nodes: Dict[str, ConfigNode],
+        selected_nodes: List[ConfigNode],
+    ) -> List[ConfigNode]:
+        # TODO(zen): add docstring
+        selected_paths = {node.dst_rel_path for node in selected_nodes}
+
+        available_nodes = self.flatten_tree(all_available_nodes)
+
+        plan: List[ConfigNode] = []
+
+        for node in available_nodes:
+            is_now_selected = node.dst_rel_path in selected_paths
+
+            if is_now_selected:
+                node.change = ChangeType.ADD
+                plan.append(node)
+
+        return plan
+
+    def process_migrate_plan(self, nodes: List[ConfigNode]) -> None:
+        # TODO(zen): add docstring
+        for node in nodes:
+            if not node.dst_rel_path:
+                raise ValueError("[Critical Error] Node does not have a path.")
+            dst_rel = node.src_rel_path or str(node.dst_rel_path).lstrip(".")
+            src = self.cfg.target / node.dst_rel_path
+            dst = self.cfg.source / dst_rel
+
+            if node.change == ChangeType.ADD:
+                if node.in_source:
+                    self.create_backup(dst)
+                shutil.move(src, dst)
+                self.create_symlink(dst, src)
+            elif node.change == ChangeType.REMOVE:
+                self.remove_symlink(src)
+                shutil.move(dst, src)
                 if node.has_backup:
                     self.restore_backup(dst)
 
@@ -377,7 +418,3 @@ class Doti:
         """
         s = name.as_posix() if isinstance(name, Path) else name
         return "." if self.cfg.add_dot and not s.startswith(".") else ""
-
-    def migrate(self) -> None:
-        """Migrate existing configurations to source repository."""
-        pass
