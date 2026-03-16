@@ -72,31 +72,41 @@ class TestDoti:
 
         assert doti.exists(source / "nonexistent") is False
 
-    def test_has_symlink_same_path_raises_error(self, temp_dirs):
-        """Test has_symlink raises error when source and target are same."""
+    def test_is_linked_to_src_raises_error_when_paths_equal(self, temp_dirs):
+        """Test is_linked_to_src raises error when source and target paths are same."""
         source, target = temp_dirs
 
         settings = SettingsManager(config=None, source=str(source))
         doti = Doti(settings)
 
+        node = ConfigNode(
+            name="test", src_rel_path=Path("test"), dst_rel_path=Path("test")
+        )
         with pytest.raises(ValueError, match="Source and Target cannot be the same"):
-            doti.has_symlink(source, source)
+            doti.is_linked_to_src(node)
 
-    def test_has_symlink_true(self, temp_dirs):
-        """Test has_symlink returns True when target is symlink to source."""
+    def test_is_linked_to_src_returns_true_when_linked(self, temp_dirs):
+        """Test is_linked_to_src returns True when target is symlink to source."""
         source, target = temp_dirs
-        test_file = source / "test.txt"
-        test_file.write_text("content")
-        link = target / "test.txt"
-        link.symlink_to(test_file)
+        source_file = source / "dot_bashrc"
+        source_file.write_text("content")
+        link = target / ".bashrc"
+        link.symlink_to(source_file)
 
         settings = SettingsManager(config=None, source=str(source))
         doti = Doti(settings)
 
-        assert doti.has_symlink(test_file, link) is True
+        node = ConfigNode(
+            name=".bashrc",
+            src_rel_path=Path("dot_bashrc"),
+            dst_rel_path=Path(".bashrc"),
+            in_source=True,
+            in_target=True,
+        )
+        assert doti.is_linked_to_src(node) is True
 
-    def test_has_symlink_false(self, temp_dirs):
-        """Test has_symlink returns False when not a symlink."""
+    def test_is_linked_to_src_returns_false_when_not_linked(self, temp_dirs):
+        """Test is_linked_to_src returns False when not a symlink."""
         source, target = temp_dirs
         source_file = source / "source.txt"
         source_file.write_text("content")
@@ -106,7 +116,14 @@ class TestDoti:
         settings = SettingsManager(config=None, source=str(source))
         doti = Doti(settings)
 
-        assert doti.has_symlink(source_file, target_file) is False
+        node = ConfigNode(
+            name="target.txt",
+            src_rel_path=Path("source.txt"),
+            dst_rel_path=Path("target.txt"),
+            in_source=True,
+            in_target=True,
+        )
+        assert doti.is_linked_to_src(node) is False
 
     def test_get_backup_path_file(self, temp_dirs):
         """Test backup path for file."""
