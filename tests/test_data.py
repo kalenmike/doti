@@ -52,14 +52,9 @@ class TestConfigNode:
         assert node.is_symlink is False
         assert node.has_backup is False
         assert node.change is None
-        assert node.children == {}
 
     def test_config_node_with_all_fields(self):
         """Test ConfigNode with all fields specified."""
-        child = ConfigNode(
-            name="aliases",
-            src_rel_path=Path(".config/shell/aliases"),
-        )
         node = ConfigNode(
             name=".config",
             src_rel_path=Path(".config"),
@@ -69,7 +64,6 @@ class TestConfigNode:
             is_symlink=True,
             has_backup=True,
             change=ChangeType.KEEP,
-            children={"aliases": child},
         )
         assert node.name == ".config"
         assert node.is_dir is True
@@ -78,13 +72,6 @@ class TestConfigNode:
         assert node.is_symlink is True
         assert node.has_backup is True
         assert node.change == ChangeType.KEEP
-        assert "aliases" in node.children
-        assert node.children["aliases"].name == "aliases"
-
-    def test_config_node_children_default_empty(self):
-        """Test children defaults to empty dict."""
-        node = ConfigNode(name="test", src_rel_path=Path("test"))
-        assert node.children == {}
 
     def test_config_node_change_type_assignment(self):
         """Test change field accepts ChangeType values."""
@@ -278,29 +265,19 @@ class TestConfigTree:
         source, target = temp_dirs
         tree = ConfigTree(source, target)
 
-        tree.add_node(
-            ConfigNode(name=".config", src_rel_path=Path(".config"), is_dir=True),
-            NodeOrigin.SOURCE,
-        )
-        tree.add_node(
-            ConfigNode(
-                name=".config/shell", src_rel_path=Path(".config/shell"), is_dir=True
-            ),
-            NodeOrigin.SOURCE,
-        )
-        tree.add_node(
-            ConfigNode(
-                name=".config/shell/aliases",
-                src_rel_path=Path(".config/shell/aliases"),
-            ),
-            NodeOrigin.SOURCE,
-        )
-        tree.add_node(
-            ConfigNode(
-                name=".config/nvim", src_rel_path=Path(".config/nvim"), is_dir=True
-            ),
-            NodeOrigin.SOURCE,
-        )
+        source_dir = source / ".config"
+        source_dir.mkdir()
+        source_shell = source / ".config/shell"
+        source_shell.mkdir()
+        source_aliases = source / ".config/shell/aliases"
+        source_aliases.write_text("")
+        source_nvim = source / ".config/nvim"
+        source_nvim.mkdir()
+
+        tree.upsert_node(".config", source_dir, NodeOrigin.SOURCE)
+        tree.upsert_node(".config/shell", source_shell, NodeOrigin.SOURCE)
+        tree.upsert_node(".config/shell/aliases", source_aliases, NodeOrigin.SOURCE)
+        tree.upsert_node(".config/nvim", source_nvim, NodeOrigin.SOURCE)
 
         children = tree.get_children(".config")
         assert len(children) == 2

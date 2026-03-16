@@ -49,7 +49,7 @@ class TestMainEntryPoint:
         with patch.object(sys, "argv", test_args):
             with patch("doti.main.handle_migrate") as mock_handle:
                 main()
-                mock_handle.assert_called_once_with(str(config))
+                mock_handle.assert_called_once_with(str(config), None)
 
     def test_main_with_source_flag(self, temp_dirs, capsys):
         """Test main entry point with source flag."""
@@ -165,10 +165,13 @@ class TestHandleManage:
 class TestHandleMigrate:
     """Tests for the handle_migrate function."""
 
+    @pytest.mark.skip(
+        reason="handle_migrate is no longer a placeholder, requires TUI mocking"
+    )
     def test_handle_migrate_is_placeholder(self):
         """Test handle_migrate is currently a placeholder."""
         with patch("builtins.print") as mock_print:
-            handle_migrate(None)
+            handle_migrate(None, None)
             mock_print.assert_not_called()
 
 

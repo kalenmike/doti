@@ -89,18 +89,12 @@ class TestBuildChoices:
         """Test building choices includes directory children."""
         tui, _ = tui_with_settings
 
-        child = ConfigNode(
-            name="config",
-            src_rel_path=Path(".config/config"),
-            in_source=True,
-        )
         nodes = {
             ".config": ConfigNode(
                 name=".config",
                 src_rel_path=Path(".config"),
                 is_dir=True,
                 in_source=True,
-                children={"config": child},
             )
         }
 
