@@ -42,7 +42,7 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.action == "migrate":
-        handle_migrate(args.config)
+        handle_migrate(args.config, args.source)
     elif args.action == "manage":
         handle_manage(args.config, args.source)
 
@@ -52,14 +52,34 @@ def migrate_to_repo() -> None:
     pass
 
 
-def handle_migrate(config_path: Optional[str]) -> None:
+def handle_migrate(config: Optional[str], source: Optional[str]) -> None:
     """
     Handle the migrate action.
 
     Args:
-        config_path: Optional path to configuration file.
+        config: Optional path to configuration file.
+        source: Optional path to dotfiles source directory.
     """
-    pass
+    cfg = SettingsManager(config, source)
+    tui = TUI(cfg)
+    doti = Doti(cfg)
+
+    target_files = doti.target_only().files
+
+    selection = tui.render(target_files)
+
+    if selection is None:
+        print("Selection cancelled.")
+        return
+
+    changes = doti.calculate_migrate_plan(target_files, selection)
+
+    if cfg.confirm_changes:
+        tui.print_action_plan(changes)
+        if tui.confirm("Apply Changes?"):
+            doti.process_migrate_plan(changes)
+    else:
+        doti.process_migrate_plan(changes)
 
 
 def handle_manage(config: Optional[str], source: Optional[str]) -> None:
@@ -74,7 +94,7 @@ def handle_manage(config: Optional[str], source: Optional[str]) -> None:
     tui = TUI(cfg)
     doti = Doti(cfg)
 
-    source_files = doti.get_source_tree().get_tree()
+    source_files = doti.source_inclusive().files
 
     selection = tui.render(source_files)
 

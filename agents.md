@@ -68,11 +68,16 @@ Common flags:
 
 ### Run tests
 ```bash
-# Using venv directly (recommended - avoids uv sync issues)
-.venv/bin/python -m pytest tests/ -v
+# Install dev dependencies first
+make install-dev
 
-# Or using Makefile/uv
+# Run tests
 make test
+
+# Run tests with coverage
+make test-coverage
+
+# Or using uv directly (requires package to be installed)
 uv run pytest tests/ -v
 ```
 
@@ -95,6 +100,7 @@ Runtime:
 
 Dev:
 - pytest >= 7.0.0
+- pytest-cov >= 7.0.0
 - build >= 1.0.0
 - twine >= 5.0.0
 - pip >= 21.0

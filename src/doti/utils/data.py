@@ -28,25 +28,46 @@ class ConfigNode:
 
     Attributes:
         name: The filename or directory name.
-        relative_path: Path relative to the root (source or target).
+        src_rel_path: Path relative to the source root.
+        dst_rel_path: Path relative to the target (home) root.
         is_dir: Whether this node is a directory.
         in_source: Whether this node exists in the source dotfiles directory.
         in_target: Whether this node exists in the target (home) directory.
         is_symlink: Whether the target is a symlink to the source.
         has_backup: Whether a backup exists for this node.
         change: The type of change to be applied.
-        children: Child nodes if this is a directory.
     """
 
     name: str
-    relative_path: Path
+    src_rel_path: Optional[Path] = None
+    dst_rel_path: Optional[Path] = None
     is_dir: bool = False
     in_source: bool = False
     in_target: bool = False
     is_symlink: bool = False
     has_backup: bool = False
     change: Optional[ChangeType] = None
-    children: Dict[str, "ConfigNode"] = field(default_factory=dict)
+
+    @property
+    def rel_path(self) -> Path:
+        """Get the relative path for this node.
+
+        Returns the destination relative path if set, otherwise returns
+        the source relative path.
+
+        Returns:
+            The relative path (either source or destination).
+
+        Raises:
+            ValueError: If neither source nor destination path is set.
+        """
+
+        path = self.dst_rel_path if not self.src_rel_path else self.src_rel_path
+
+        if not path:
+            raise ValueError("[Error] A path has not been set on this node!")
+
+        return path
 
 
 class ConfigTree:
@@ -79,7 +100,8 @@ class ConfigTree:
         self.source_keys: Set[str] = set()
         self.target_keys: Set[str] = set()
 
-    def get_tree(self) -> Dict[str, ConfigNode]:
+    @property
+    def files(self) -> Dict[str, ConfigNode]:
         """Get all nodes in the tree."""
         return self._nodes
 
@@ -100,20 +122,16 @@ class ConfigTree:
         Returns:
             Path relative to the origin root.
         """
+
         return item.relative_to(self.origins[origin])
 
-    def add_node(self, node: ConfigNode, origin: NodeOrigin) -> None:
+    def add_node(self, node: ConfigNode) -> None:
         """Add a node to the tree.
 
         Args:
             node: The ConfigNode to add.
-            origin: The origin of the node.
         """
         self._nodes[node.name] = node
-        if origin == NodeOrigin.SOURCE:
-            self.source_keys.add(node.name)
-        elif origin == NodeOrigin.TARGET:
-            self.target_keys.add(node.name)
 
     def create_node(self, name: str, item: Path, origin: NodeOrigin) -> ConfigNode:
         """Create a ConfigNode from a path and origin.
@@ -126,17 +144,16 @@ class ConfigTree:
         Returns:
             A new ConfigNode instance.
         """
-        return ConfigNode(
+        node = ConfigNode(
             name=name,
-            relative_path=self.get_relative_path(item, origin),
             is_dir=item.is_dir(),
-            in_source=(origin == NodeOrigin.SOURCE),
-            in_target=(origin == NodeOrigin.TARGET),
         )
 
-    def create_and_add_node(
-        self, name: str, item: Path, origin: NodeOrigin
-    ) -> ConfigNode:
+        self.update_origin_specific(node, item, origin)
+
+        return node
+
+    def upsert_node(self, name: str, item: Path, origin: NodeOrigin) -> ConfigNode:
         """Create and add a node to the tree.
 
         Args:
@@ -147,30 +164,73 @@ class ConfigTree:
         Returns:
             The created ConfigNode.
         """
-        node = self.create_node(name, item, origin)
-        self.add_node(node, origin)
+        node = self._nodes.get(name)
+
+        if not node:
+            node = self.create_node(name, item, origin)
+            self.add_node(node)
+
+        self.update_origin_specific(node, item, origin)
+
         return node
 
-    def get_source_tree(self) -> "ConfigTree":
-        """Get tree containing only nodes from source (not in target)."""
-        source_only_keys = self.source_keys - self.target_keys
+    def update_origin_specific(
+        self, node: ConfigNode, item: Path, origin: NodeOrigin
+    ) -> None:
+        """Update origin-specific attributes of a ConfigNode.
 
-        return self.get_filtered_tree(source_only_keys, NodeOrigin.SOURCE)
+        Args:
+            node: The ConfigNode to update.
+            item: The path item to extract relative path from.
+            origin: The origin (SOURCE or TARGET) to update.
+        """
+        if origin == NodeOrigin.SOURCE:
+            node.src_rel_path = self.get_relative_path(item, origin)
+            node.in_source = True
+            self.source_keys.add(node.name)
+        elif origin == NodeOrigin.TARGET:
+            node.dst_rel_path = self.get_relative_path(item, origin)
+            node.in_target = True
+            self.target_keys.add(node.name)
 
-    def get_target_tree(self) -> "ConfigTree":
+    def source_inclusive(self) -> "ConfigTree":
+        """Get tree containing all source files and shared files.
+
+        Returns a ConfigTree with all files present in source, excluding
+        files that exist only in target.
+        """
+        without_target_only = self.source_keys
+
+        return self.filter(without_target_only, NodeOrigin.SOURCE)
+
+    def target_only(self, include_links=False) -> "ConfigTree":
         """Get tree containing only nodes from target (not in source)."""
         target_only_keys = self.target_keys - self.source_keys
 
-        return self.get_filtered_tree(target_only_keys, NodeOrigin.TARGET)
+        if not include_links:
+            return self.filter(
+                target_only_keys,
+                NodeOrigin.TARGET,
+                lambda node: node.is_symlink is False or node.is_dir is True,
+            )
 
-    def get_target_hard_tree(self) -> "ConfigTree":
-        """Get tree containing only symlink nodes from target."""
-        target_only_keys = self.target_keys - self.source_keys
-        return self.get_filtered_tree(
-            target_only_keys, NodeOrigin.TARGET, lambda node: node.is_symlink is True
-        )
+        return self.filter(target_only_keys, NodeOrigin.TARGET)
 
-    def get_filtered_tree(
+    def shared(self) -> Dict[str, ConfigNode]:
+        """Get the shared configuration tree (files in both source and target).
+
+        Returns:
+            A dictionary of ConfigNodes that exist in both source and target.
+        """
+        shared_names = self.source_keys & self.target_keys
+
+        return {
+            name: node
+            for name in shared_names
+            if (node := self._nodes.get(name)) and node.in_target
+        }
+
+    def filter(
         self, keys: Set[str], origin: NodeOrigin, filter_func=None
     ) -> "ConfigTree":
         """Get a filtered tree based on keys and optional filter function.
@@ -187,7 +247,12 @@ class ConfigTree:
         for name in keys:
             node = self._nodes[name]
             if filter_func is None or filter_func(node):
-                new_tree.add_node(node, origin=origin)
+                new_tree.add_node(node)
+
+                if origin == NodeOrigin.SOURCE:
+                    new_tree.source_keys.add(node.name)
+                elif origin == NodeOrigin.TARGET:
+                    new_tree.target_keys.add(node.name)
 
         return new_tree
 

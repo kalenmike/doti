@@ -49,7 +49,7 @@ class TestMainEntryPoint:
         with patch.object(sys, "argv", test_args):
             with patch("doti.main.handle_migrate") as mock_handle:
                 main()
-                mock_handle.assert_called_once_with(str(config))
+                mock_handle.assert_called_once_with(str(config), None)
 
     def test_main_with_source_flag(self, temp_dirs, capsys):
         """Test main entry point with source flag."""
@@ -105,7 +105,7 @@ class TestHandleManage:
             mock_tui_instance.render.return_value = [
                 ConfigNode(
                     name=".bashrc",
-                    relative_path=Path(".bashrc"),
+                    src_rel_path=Path(".bashrc"),
                     in_source=True,
                 )
             ]
@@ -126,7 +126,7 @@ class TestHandleManage:
             mock_tui_instance.render.return_value = [
                 ConfigNode(
                     name=".bashrc",
-                    relative_path=Path(".bashrc"),
+                    src_rel_path=Path(".bashrc"),
                     in_source=True,
                 )
             ]
@@ -151,7 +151,7 @@ class TestHandleManage:
             mock_tui_instance.render.return_value = [
                 ConfigNode(
                     name=".bashrc",
-                    relative_path=Path(".bashrc"),
+                    src_rel_path=Path(".bashrc"),
                     in_source=True,
                 )
             ]
@@ -165,11 +165,138 @@ class TestHandleManage:
 class TestHandleMigrate:
     """Tests for the handle_migrate function."""
 
-    def test_handle_migrate_is_placeholder(self):
-        """Test handle_migrate is currently a placeholder."""
-        with patch("builtins.print") as mock_print:
-            handle_migrate(None)
-            mock_print.assert_not_called()
+    @pytest.fixture
+    def temp_dirs(self):
+        """Create temporary source and target directories."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            source = Path(tmpdir) / "source"
+            target = Path(tmpdir) / "target"
+            source.mkdir()
+            target.mkdir()
+
+            config = source / "config.yaml"
+            config.write_text(f"dotfiles: {source}\nhome: {target}\n")
+
+            yield source, target, config
+
+    def test_handle_migrate_selection_cancelled(self, temp_dirs):
+        """Test handle_migrate when user cancels selection."""
+        source, target, config = temp_dirs
+
+        target_file = target / ".zshrc"
+        target_file.write_text("zsh config")
+
+        with (
+            patch("doti.main.TUI") as mock_tui_class,
+            patch("doti.main.Doti") as mock_doti_class,
+        ):
+            mock_tui = MagicMock()
+            mock_tui_class.return_value = mock_tui
+            mock_doti = MagicMock()
+            mock_doti_class.return_value = mock_doti
+
+            mock_tui.render.return_value = None
+            mock_doti.target_only.return_value.files = {}
+
+            handle_migrate(str(config), None)
+
+            mock_tui.render.assert_called_once()
+            print("Selection cancelled.")
+            mock_tui.print_action_plan.assert_not_called()
+
+    def test_handle_migrate_with_selection_confirm_true(self, temp_dirs):
+        """Test handle_migrate when user confirms changes."""
+        source, target, config = temp_dirs
+
+        target_file = target / ".zshrc"
+        target_file.write_text("zsh config")
+
+        node = ConfigNode(name=".zshrc", dst_rel_path=Path(".zshrc"))
+        node.change = ChangeType.ADD
+
+        with (
+            patch("doti.main.TUI") as mock_tui_class,
+            patch("doti.main.Doti") as mock_doti_class,
+        ):
+            mock_tui = MagicMock()
+            mock_tui_class.return_value = mock_tui
+            mock_doti = MagicMock()
+            mock_doti_class.return_value = mock_doti
+
+            mock_doti.target_only.return_value.files = {".zshrc": node}
+            mock_tui.render.return_value = [node]
+            mock_tui.confirm.return_value = True
+
+            handle_migrate(str(config), None)
+
+            mock_tui.render.assert_called_once()
+            mock_tui.print_action_plan.assert_called_once()
+            mock_tui.confirm.assert_called_once_with("Apply Changes?")
+            mock_doti.process_migrate_plan.assert_called_once()
+
+    def test_handle_migrate_with_selection_confirm_false(self, temp_dirs):
+        """Test handle_migrate when user rejects changes."""
+        source, target, config = temp_dirs
+
+        target_file = target / ".zshrc"
+        target_file.write_text("zsh config")
+
+        node = ConfigNode(name=".zshrc", dst_rel_path=Path(".zshrc"))
+        node.change = ChangeType.ADD
+
+        with (
+            patch("doti.main.TUI") as mock_tui_class,
+            patch("doti.main.Doti") as mock_doti_class,
+        ):
+            mock_tui = MagicMock()
+            mock_tui_class.return_value = mock_tui
+            mock_doti = MagicMock()
+            mock_doti_class.return_value = mock_doti
+
+            mock_doti.target_only.return_value.files = {".zshrc": node}
+            mock_tui.render.return_value = [node]
+            mock_tui.confirm.return_value = False
+
+            handle_migrate(str(config), None)
+
+            mock_tui.render.assert_called_once()
+            mock_tui.print_action_plan.assert_called_once()
+            mock_tui.confirm.assert_called_once_with("Apply Changes?")
+            mock_doti.process_migrate_plan.assert_not_called()
+
+    def test_handle_migrate_without_confirmation(self, temp_dirs):
+        """Test handle_migrate applies changes without confirmation when disabled."""
+        source, target, config = temp_dirs
+
+        target_file = target / ".zshrc"
+        target_file.write_text("zsh config")
+
+        node = ConfigNode(name=".zshrc", dst_rel_path=Path(".zshrc"))
+        node.change = ChangeType.ADD
+
+        with (
+            patch("doti.main.TUI") as mock_tui_class,
+            patch("doti.main.Doti") as mock_doti_class,
+            patch("doti.main.SettingsManager") as mock_settings_class,
+        ):
+            mock_settings = MagicMock()
+            mock_settings.confirm_changes = False
+            mock_settings_class.return_value = mock_settings
+
+            mock_tui = MagicMock()
+            mock_tui_class.return_value = mock_tui
+            mock_doti = MagicMock()
+            mock_doti_class.return_value = mock_doti
+
+            mock_doti.target_only.return_value.files = {".zshrc": node}
+            mock_tui.render.return_value = [node]
+
+            handle_migrate(str(config), None)
+
+            mock_tui.render.assert_called_once()
+            mock_tui.print_action_plan.assert_not_called()
+            mock_tui.confirm.assert_not_called()
+            mock_doti.process_migrate_plan.assert_called_once()
 
 
 class TestFullUserFlow:
@@ -203,7 +330,7 @@ class TestFullUserFlow:
         cfg = SettingsManager(config=str(config), source=str(source))
         doti = Doti(cfg)
 
-        source_files = doti.get_source_tree().get_tree()
+        source_files = doti.source_inclusive().files
 
         assert len(source_files) >= 1
 
@@ -214,7 +341,7 @@ class TestFullUserFlow:
         cfg = SettingsManager(config=str(config), source=str(source))
         doti = Doti(cfg)
 
-        source_files = doti.get_source_tree().get_tree()
+        source_files = doti.source_inclusive().files
         flat_files = doti.flatten_tree(source_files)
 
         node = flat_files[0]
@@ -222,9 +349,10 @@ class TestFullUserFlow:
 
         doti.process_plan([node])
 
-        expected_link = target / node.relative_path
+        prefix = doti.get_dot_prefix(node.src_rel_path)
+        expected_link = target / Path(f"{prefix}{node.src_rel_path}")
         assert expected_link.is_symlink()
-        assert expected_link.resolve() == source / node.relative_path
+        assert expected_link.resolve() == source / node.src_rel_path
 
     def test_full_flow_remove_symlink(self, setup_test_env):
         """Test removing a symlink through the full flow."""
@@ -237,7 +365,7 @@ class TestFullUserFlow:
         cfg = SettingsManager(config=str(config), source=str(source))
         doti = Doti(cfg)
 
-        source_files = doti.get_source_tree().get_tree()
+        source_files = doti.source_inclusive().files
 
         plan = doti.calculate_plan(source_files, [])
         remove_nodes = [n for n in plan if n.change == ChangeType.REMOVE]

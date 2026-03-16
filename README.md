@@ -106,3 +106,30 @@ uv pip install -e .
 ```bash
 pip install git+https://github.com/anomalyco/doti.git
 ```
+
+---
+
+## Manual Testing
+
+For manual testing, use the included setup script to create a test environment:
+
+```bash
+# Run the setup script to create test directories
+./setup_manual_test.sh
+
+# Run doti with the test config
+doti -c ./manual_testing/test_config.yaml
+
+# Or for development
+doti -c ./manual_testing/test_config.yaml manage
+```
+
+The script creates:
+- `manual_testing/repo/` - Your dotfiles repository
+- `manual_testing/home/` - Simulated home directory
+- `manual_testing/test_config.yaml` - Configuration file pointing to both
+
+Cleanup when done:
+```bash
+rm -rf ./manual_testing
+```

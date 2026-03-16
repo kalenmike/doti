@@ -72,41 +72,49 @@ class TestDoti:
 
         assert doti.exists(source / "nonexistent") is False
 
-    def test_has_symlink_same_path_raises_error(self, temp_dirs):
-        """Test has_symlink raises error when source and target are same."""
+    def test_is_linked_to_src_returns_true_when_linked(self, temp_dirs):
+        """Test is_linked_to_src returns True when target is symlink to source."""
         source, target = temp_dirs
+        source_file = source / "dot_bashrc"
+        source_file.write_text("content")
+        link = target / ".bashrc"
+        link.symlink_to(source_file)
 
-        settings = SettingsManager(config=None, source=str(source))
+        config = source / "config.yaml"
+        config.write_text(f"dotfiles: {source}\nhome: {target}\n")
+        settings = SettingsManager(config=str(config), source=str(source))
         doti = Doti(settings)
 
-        with pytest.raises(ValueError, match="Source and Target cannot be the same"):
-            doti.has_symlink(source, source)
+        node = ConfigNode(
+            name=".bashrc",
+            src_rel_path=Path("dot_bashrc"),
+            dst_rel_path=Path(".bashrc"),
+            in_source=True,
+            in_target=True,
+        )
+        assert doti.is_linked_to_src(node) is True
 
-    def test_has_symlink_true(self, temp_dirs):
-        """Test has_symlink returns True when target is symlink to source."""
-        source, target = temp_dirs
-        test_file = source / "test.txt"
-        test_file.write_text("content")
-        link = target / "test.txt"
-        link.symlink_to(test_file)
-
-        settings = SettingsManager(config=None, source=str(source))
-        doti = Doti(settings)
-
-        assert doti.has_symlink(test_file, link) is True
-
-    def test_has_symlink_false(self, temp_dirs):
-        """Test has_symlink returns False when not a symlink."""
+    def test_is_linked_to_src_returns_false_when_not_linked(self, temp_dirs):
+        """Test is_linked_to_src returns False when not a symlink."""
         source, target = temp_dirs
         source_file = source / "source.txt"
         source_file.write_text("content")
         target_file = target / "target.txt"
         target_file.write_text("different")
 
-        settings = SettingsManager(config=None, source=str(source))
+        config = source / "config.yaml"
+        config.write_text(f"dotfiles: {source}\nhome: {target}\n")
+        settings = SettingsManager(config=str(config), source=str(source))
         doti = Doti(settings)
 
-        assert doti.has_symlink(source_file, target_file) is False
+        node = ConfigNode(
+            name="target.txt",
+            src_rel_path=Path("source.txt"),
+            dst_rel_path=Path("target.txt"),
+            in_source=True,
+            in_target=True,
+        )
+        assert doti.is_linked_to_src(node) is False
 
     def test_get_backup_path_file(self, temp_dirs):
         """Test backup path for file."""
@@ -206,14 +214,14 @@ class TestDotiTreeOperations:
 
             yield doti, source, target
 
-    def test_get_source_tree(self, populated_doti):
+    def test_source_inclusive(self, populated_doti):
         """Test get_source_only returns nodes from source."""
         doti, _, _ = populated_doti
-        result = doti.get_source_tree()
+        result = doti.source_inclusive()
 
-        assert ".bashrc" in result.get_tree()
-        assert ".config" in result.get_tree()
-        assert ".config/nvim" in result.get_tree()
+        assert ".bashrc" in result.files
+        assert ".config" in result.files
+        assert ".config/nvim" in result.files
 
     def test_get_target_only_empty(self, populated_doti):
         """Test get_target_only returns empty when target is empty."""
@@ -232,13 +240,13 @@ class TestDotiTreeOperations:
             settings = SettingsManager(config=str(config), source=str(source))
             doti = Doti(settings)
 
-            result = doti.get_target_tree().get_tree()
+            result = doti.target_only().files
             assert len(result) == 0
 
     def test_flatten_tree(self, populated_doti):
         """Test flatten_tree returns list of all nodes."""
         doti, _, _ = populated_doti
-        source_only = doti.get_source_tree().get_tree()
+        source_only = doti.source_inclusive().files
         flat = doti.flatten_tree(source_only)
 
         assert len(flat) >= 3
@@ -277,7 +285,7 @@ class TestDotiPlanCalculation:
         """Test calculating plan to add new symlinks."""
         doti, source, _ = doti_with_symlink
 
-        source_only = doti.get_source_tree().get_tree()
+        source_only = doti.source_inclusive().files
         selected = list(source_only.values())
 
         plan = doti.calculate_plan(source_only, selected)
@@ -305,7 +313,7 @@ class TestDotiPlanCalculation:
             settings = SettingsManager(config=str(config), source=str(source))
             doti = Doti(settings)
 
-            source_only = doti.get_source_tree().get_tree()
+            source_only = doti.source_inclusive().files
 
             plan = doti.calculate_plan(source_only, [])
             remove_changes = [n for n in plan if n.change == ChangeType.REMOVE]
@@ -315,10 +323,137 @@ class TestDotiPlanCalculation:
         """Test calculating plan with no changes."""
         doti, source, _ = doti_with_symlink
 
-        source_only = doti.get_source_tree().get_tree()
+        source_only = doti.source_inclusive().files
         selected = list(source_only.values())
 
         plan = doti.calculate_plan(source_only, selected)
 
         for node in plan:
             assert node.change != ChangeType.REMOVE
+
+
+class TestDotiMigration:
+    """Tests for Doti migration functionality (home to repo)."""
+
+    @pytest.fixture
+    def doti_for_migration(self):
+        """Create Doti setup for migration testing."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            source = Path(tmpdir) / "source"
+            target = Path(tmpdir) / "target"
+            source.mkdir()
+            target.mkdir()
+
+            config = source / "config.yaml"
+            config.write_text(f"dotfiles: {source}\nhome: {target}\n")
+
+            settings = SettingsManager(config=str(config), source=str(source))
+            doti = Doti(settings)
+
+            yield doti, source, target
+
+    def test_target_only_returns_target_files_only(self, doti_for_migration):
+        """Test target_only returns only files in target (not in source)."""
+        doti, source, target = doti_for_migration
+
+        target_file = target / ".zshrc"
+        target_file.write_text("zsh config")
+
+        source_file = source / ".bashrc"
+        source_file.write_text("bash config")
+
+        doti.tree.upsert_node(".zshrc", target_file, doti.tree.TARGET)
+        doti.tree.upsert_node(".bashrc", source_file, doti.tree.SOURCE)
+
+        target_only_tree = doti.target_only()
+        target_only_keys = target_only_tree.target_keys
+
+        assert ".zshrc" in target_only_keys
+        assert ".bashrc" not in target_only_keys
+
+    def test_calculate_migrate_plan_with_selected_nodes(self, doti_for_migration):
+        """Test calculate_migrate_plan returns nodes marked as ADD."""
+        doti, source, target = doti_for_migration
+
+        target_file = target / ".zshrc"
+        target_file.write_text("zsh config")
+        target_file2 = target / ".vimrc"
+        target_file2.write_text("vim config")
+
+        doti.tree.upsert_node(".zshrc", target_file, doti.tree.TARGET)
+        doti.tree.upsert_node(".vimrc", target_file2, doti.tree.TARGET)
+
+        all_nodes = doti.target_only().files
+        selected = [doti.tree.get_node(".zshrc")]
+
+        plan = doti.calculate_migrate_plan(all_nodes, selected)
+
+        assert len(plan) == 1
+        assert plan[0].dst_rel_path == Path(".zshrc")
+        assert plan[0].change == ChangeType.ADD
+
+    def test_calculate_migrate_plan_no_selection_returns_empty(
+        self, doti_for_migration
+    ):
+        """Test calculate_migrate_plan returns empty list when nothing selected."""
+        doti, source, target = doti_for_migration
+
+        target_file = target / ".zshrc"
+        target_file.write_text("zsh config")
+
+        doti.tree.upsert_node(".zshrc", target_file, doti.tree.TARGET)
+
+        all_nodes = doti.target_only().files
+
+        plan = doti.calculate_migrate_plan(all_nodes, [])
+
+        assert len(plan) == 0
+
+    def test_process_migrate_plan_moves_file_and_creates_symlink(
+        self, doti_for_migration
+    ):
+        """Test process_migrate_plan moves file to source and creates symlink."""
+        doti, source, target = doti_for_migration
+
+        target_file = target / ".zshrc"
+        target_file.write_text("zsh config content")
+
+        doti.tree.upsert_node(".zshrc", target_file, doti.tree.TARGET)
+
+        node = doti.tree.get_node(".zshrc")
+        node.change = ChangeType.ADD
+
+        doti.process_migrate_plan([node])
+
+        assert target_file.is_symlink()
+        assert (source / "zshrc").exists()
+        assert (source / "zshrc").read_text() == "zsh config content"
+
+    def test_process_migrate_plan_handles_dot_prefix(self, doti_for_migration):
+        """Test process_migrate_plan correctly handles dot prefix conversion."""
+        doti, source, target = doti_for_migration
+
+        target_file = target / ".zshrc"
+        target_file.write_text("zsh config")
+
+        doti.tree.upsert_node(".zshrc", target_file, doti.tree.TARGET)
+
+        node = doti.tree.get_node(".zshrc")
+        node.change = ChangeType.ADD
+
+        doti.process_migrate_plan([node])
+
+        migrated = source / "zshrc"
+        assert migrated.exists()
+        assert target_file.is_symlink()
+        assert target_file.resolve() == migrated.resolve()
+
+    def test_process_migrate_plan_raises_on_missing_path(self, doti_for_migration):
+        """Test process_migrate_plan raises ValueError when node has no path."""
+        doti, source, target = doti_for_migration
+
+        node = ConfigNode(name="test", src_rel_path=None, dst_rel_path=None)
+        node.change = ChangeType.ADD
+
+        with pytest.raises(ValueError, match="Node does not have a path"):
+            doti.process_migrate_plan([node])

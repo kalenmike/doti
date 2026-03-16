@@ -3,6 +3,7 @@
 import questionary
 from prompt_toolkit.styles import Style
 import sys
+import os
 from typing import Dict, List, Optional, Union
 from pathlib import Path
 from collections import defaultdict
@@ -105,53 +106,25 @@ class TUI:
         self.clear_output()
         return response
 
-    def build_choices_(
-        self, nodes: Dict[str, ConfigNode], prefix: str = ""
-    ) -> List[Union[str, questionary.Choice]]:
-        """
-        Build the choices list for the checkbox prompt, including directory structure.
-
-        Args:
-            nodes: Dictionary of ConfigNodes to convert to choices.
-            prefix: Prefix for indentation (used for recursion).
-
-        Returns:
-            List of questionary Choice objects and separators.
-        """
-        choices: List[Union[str, questionary.Choice]] = []
-        items = list(nodes.items())
-
-        for i, (name, node) in enumerate(items):
-            is_last = i == len(items) - 1
-            branch = "└── " if is_last else "├── "
-
-            status_icon = f" {self.cfg.link_icon}" if node.is_symlink else ""
-            backup_icon = f" {self.cfg.backup_icon}" if node.has_backup else ""
-            display_name = f"{prefix}{branch}{name}{status_icon}{backup_icon}"
-
-            if node.is_dir and node.children:
-                choices.append(questionary.Separator(f"  ├── {node.name}/"))
-                new_prefix = prefix + ("    " if is_last else "│   ")
-                choices.extend(self.build_choices(node.children, new_prefix))
-
-            else:
-                choices.append(
-                    questionary.Choice(
-                        title=display_name,
-                        value=node,
-                        checked=node.is_symlink,
-                    )
-                )
-
-        return choices
-
     def build_choices(self, nodes) -> List[Union[str, questionary.Choice]]:
         # 1. Build a temporary lookup: {parent_path: [list_of_children]}
         parent_map = defaultdict(list)
         for node in nodes.values():
             # Get the directory part of the path
-            parent = str(Path(node.relative_path).parent)
+            # parent = str(Path(node.rel_path).parent)
+            parent = os.path.dirname(node.name) or "."
             parent_map[parent].append(node)
+
+        to_process = set(parent_map.keys())
+        to_process.remove(".")
+
+        for key in to_process:
+            if key not in parent_map["."]:
+                exists = any(node.name == key for node in parent_map.get(".", []))
+                if not exists:
+                    # Create a node to represent the parent directory
+                    node = ConfigNode(name=key, is_dir=True, src_rel_path=key)
+                    parent_map["."].append(node)
 
         # 2. Define the recursive UI builder
         def render(parent: str, prefix: str = "", current_depth: int = 0) -> List:
@@ -167,16 +140,14 @@ class TUI:
 
                 status_icon = f" {self.cfg.link_icon}" if node.is_symlink else ""
                 backup_icon = f" {self.cfg.backup_icon}" if node.has_backup else ""
-                display_name = Path(node.relative_path).name
+                display_name = node.name if parent == "." else Path(node.rel_path).name
 
                 if node.is_dir and current_depth == 0:
                     choices.append(
                         questionary.Separator(f"  {prefix}{branch}{node.name}/")
                     )
                     new_prefix = prefix + ("    " if is_last else "│   ")
-                    choices.extend(
-                        render(str(node.relative_path), new_prefix, current_depth + 1)
-                    )
+                    choices.extend(render(node.name, new_prefix, current_depth + 1))
                 else:
                     choices.append(
                         questionary.Choice(
@@ -187,7 +158,6 @@ class TUI:
                     )
             return choices
 
-        # 3. Start rendering from the root (parent of all is ".")
         return render(".")
 
     def get_choices(
@@ -215,7 +185,7 @@ class TUI:
         """
         tree_map: Dict[str, List[ConfigNode]] = {}
         for node in plan:
-            parent = str(node.relative_path.parent)
+            parent = str(Path(node.name).parent)
             if parent not in tree_map:
                 tree_map[parent] = []
             tree_map[parent].append(node)
@@ -241,7 +211,7 @@ class TUI:
 
                 action = "[+]" if node.change == ChangeType.ADD else "[-]"
 
-                display_name = Path(node.relative_path).name
+                display_name = Path(node.name).name
 
                 secondary = ""
                 if node.change == ChangeType.ADD and node.in_target:
