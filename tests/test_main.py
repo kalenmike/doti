@@ -349,7 +349,8 @@ class TestFullUserFlow:
 
         doti.process_plan([node])
 
-        expected_link = target / node.src_rel_path
+        prefix = doti.get_dot_prefix(node.src_rel_path)
+        expected_link = target / Path(f"{prefix}{node.src_rel_path}")
         assert expected_link.is_symlink()
         assert expected_link.resolve() == source / node.src_rel_path
 

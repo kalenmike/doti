@@ -1,4 +1,4 @@
-.PHONY: install install-tool install-dev test lint clean
+.PHONY: install install-tool install-dev test test-coverage lint clean
 
 install:
 	@echo "Installing doti..."
@@ -13,7 +13,12 @@ install-dev: install
 	@uv sync --extra dev
 
 test:
+	@make install
 	@uv run python -m pytest tests/ -v
+
+test-coverage:
+	@make install
+	@uv run python -m pytest tests/ --cov=src/doti --cov-report=term-missing
 
 lint:
 	@uvx ruff check src/
@@ -32,11 +37,12 @@ publish:
 
 help:
 	@echo "Available targets:"
-	@echo "  install      - Install doti in editable mode"
-	@echo "  install-tool - Install doti as uv tool"
-	@echo "  install-dev  - Install with dev dependencies"
-	@echo "  test         - Run tests"
-	@echo "  lint         - Run linter"
-	@echo "  clean        - Remove build artifacts"
-	@echo "  build        - Build package"
-	@echo "  publish      - Upload to PyPI"
+	@echo "  install        - Install doti in editable mode"
+	@echo "  install-tool  - Install doti as uv tool"
+	@echo "  install-dev   - Install with dev dependencies"
+	@echo "  test          - Run tests"
+	@echo "  test-coverage - Run tests with coverage"
+	@echo "  lint          - Run linter"
+	@echo "  clean         - Remove build artifacts"
+	@echo "  build         - Build package"
+	@echo "  publish       - Upload to PyPI"
