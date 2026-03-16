@@ -80,7 +80,9 @@ class TestDoti:
         link = target / ".bashrc"
         link.symlink_to(source_file)
 
-        settings = SettingsManager(config=None, source=str(source))
+        config = source / "config.yaml"
+        config.write_text(f"dotfiles: {source}\nhome: {target}\n")
+        settings = SettingsManager(config=str(config), source=str(source))
         doti = Doti(settings)
 
         node = ConfigNode(
@@ -100,7 +102,9 @@ class TestDoti:
         target_file = target / "target.txt"
         target_file.write_text("different")
 
-        settings = SettingsManager(config=None, source=str(source))
+        config = source / "config.yaml"
+        config.write_text(f"dotfiles: {source}\nhome: {target}\n")
+        settings = SettingsManager(config=str(config), source=str(source))
         doti = Doti(settings)
 
         node = ConfigNode(

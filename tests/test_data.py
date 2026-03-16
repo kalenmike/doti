@@ -198,10 +198,10 @@ class TestConfigTree:
         assert new_tree.files == {}
 
     def test_source_inclusive(self, config_tree):
-        """Test getting source-only tree (files only in source)."""
+        """Test getting source-inclusive tree (all files in source)."""
         source_tree = config_tree.source_inclusive()
         assert ".config" in source_tree.source_keys
-        assert ".bashrc" not in source_tree.source_keys
+        assert ".bashrc" in source_tree.source_keys
 
     def test_target_only(self, config_tree):
         """Test getting target-only tree (files only in target)."""
@@ -258,7 +258,7 @@ class TestConfigTree:
 
         hard_tree = tree.target_only(include_links=True)
         assert ".zshrc" in hard_tree.target_keys
-        assert ".profile" not in hard_tree.target_keys
+        assert ".profile" in hard_tree.target_keys
 
     def test_get_children(self, temp_dirs):
         """Test getting direct children of a parent node."""
