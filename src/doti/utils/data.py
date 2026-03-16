@@ -249,6 +249,11 @@ class ConfigTree:
             if filter_func is None or filter_func(node):
                 new_tree.add_node(node)
 
+                if origin == NodeOrigin.SOURCE:
+                    new_tree.source_keys.add(node.name)
+                elif origin == NodeOrigin.TARGET:
+                    new_tree.target_keys.add(node.name)
+
         return new_tree
 
     def get_node(self, name: str) -> Optional[ConfigNode]:
