@@ -370,7 +370,18 @@ class Doti:
         all_available_nodes: Dict[str, ConfigNode],
         selected_nodes: List[ConfigNode],
     ) -> List[ConfigNode]:
-        # TODO(zen): add docstring
+        """Calculate the migration plan based on selected nodes.
+
+        Determines which nodes should be added to the target by comparing
+        available nodes against the user's selected nodes.
+
+        Args:
+            all_available_nodes: Dictionary of all available configuration nodes.
+            selected_nodes: List of nodes selected by the user.
+
+        Returns:
+            List of ConfigNodes that should be added to the target.
+        """
         selected_paths = {node.dst_rel_path for node in selected_nodes}
 
         available_nodes = self.flatten_tree(all_available_nodes)
@@ -387,7 +398,18 @@ class Doti:
         return plan
 
     def process_migrate_plan(self, nodes: List[ConfigNode]) -> None:
-        # TODO(zen): add docstring
+        """Process the migration plan by moving files and creating symlinks.
+
+        For each node in the plan:
+        - ADD: Move the source file to destination and create a symlink
+        - REMOVE: Remove the symlink
+
+        Args:
+            nodes: List of ConfigNodes representing the migration plan.
+
+        Raises:
+            ValueError: If a node does not have a path set.
+        """
         for node in nodes:
             if not node.dst_rel_path:
                 raise ValueError("[Critical Error] Node does not have a path.")

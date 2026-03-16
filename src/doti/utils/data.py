@@ -50,7 +50,17 @@ class ConfigNode:
 
     @property
     def rel_path(self) -> Path:
-        # TODO(zen): add docstring
+        """Get the relative path for this node.
+
+        Returns the destination relative path if set, otherwise returns
+        the source relative path.
+
+        Returns:
+            The relative path (either source or destination).
+
+        Raises:
+            ValueError: If neither source nor destination path is set.
+        """
 
         path = self.dst_rel_path if not self.src_rel_path else self.src_rel_path
 
