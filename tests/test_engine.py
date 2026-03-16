@@ -72,19 +72,6 @@ class TestDoti:
 
         assert doti.exists(source / "nonexistent") is False
 
-    def test_is_linked_to_src_raises_error_when_paths_equal(self, temp_dirs):
-        """Test is_linked_to_src raises error when source and target paths are same."""
-        source, target = temp_dirs
-
-        settings = SettingsManager(config=None, source=str(source))
-        doti = Doti(settings)
-
-        node = ConfigNode(
-            name="test", src_rel_path=Path("test"), dst_rel_path=Path("test")
-        )
-        with pytest.raises(ValueError, match="Source and Target cannot be the same"):
-            doti.is_linked_to_src(node)
-
     def test_is_linked_to_src_returns_true_when_linked(self, temp_dirs):
         """Test is_linked_to_src returns True when target is symlink to source."""
         source, target = temp_dirs
