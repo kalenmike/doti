@@ -330,3 +330,130 @@ class TestDotiPlanCalculation:
 
         for node in plan:
             assert node.change != ChangeType.REMOVE
+
+
+class TestDotiMigration:
+    """Tests for Doti migration functionality (home to repo)."""
+
+    @pytest.fixture
+    def doti_for_migration(self):
+        """Create Doti setup for migration testing."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            source = Path(tmpdir) / "source"
+            target = Path(tmpdir) / "target"
+            source.mkdir()
+            target.mkdir()
+
+            config = source / "config.yaml"
+            config.write_text(f"dotfiles: {source}\nhome: {target}\n")
+
+            settings = SettingsManager(config=str(config), source=str(source))
+            doti = Doti(settings)
+
+            yield doti, source, target
+
+    def test_target_only_returns_target_files_only(self, doti_for_migration):
+        """Test target_only returns only files in target (not in source)."""
+        doti, source, target = doti_for_migration
+
+        target_file = target / ".zshrc"
+        target_file.write_text("zsh config")
+
+        source_file = source / ".bashrc"
+        source_file.write_text("bash config")
+
+        doti.tree.upsert_node(".zshrc", target_file, doti.tree.TARGET)
+        doti.tree.upsert_node(".bashrc", source_file, doti.tree.SOURCE)
+
+        target_only_tree = doti.target_only()
+        target_only_keys = target_only_tree.target_keys
+
+        assert ".zshrc" in target_only_keys
+        assert ".bashrc" not in target_only_keys
+
+    def test_calculate_migrate_plan_with_selected_nodes(self, doti_for_migration):
+        """Test calculate_migrate_plan returns nodes marked as ADD."""
+        doti, source, target = doti_for_migration
+
+        target_file = target / ".zshrc"
+        target_file.write_text("zsh config")
+        target_file2 = target / ".vimrc"
+        target_file2.write_text("vim config")
+
+        doti.tree.upsert_node(".zshrc", target_file, doti.tree.TARGET)
+        doti.tree.upsert_node(".vimrc", target_file2, doti.tree.TARGET)
+
+        all_nodes = doti.target_only().files
+        selected = [doti.tree.get_node(".zshrc")]
+
+        plan = doti.calculate_migrate_plan(all_nodes, selected)
+
+        assert len(plan) == 1
+        assert plan[0].dst_rel_path == Path(".zshrc")
+        assert plan[0].change == ChangeType.ADD
+
+    def test_calculate_migrate_plan_no_selection_returns_empty(
+        self, doti_for_migration
+    ):
+        """Test calculate_migrate_plan returns empty list when nothing selected."""
+        doti, source, target = doti_for_migration
+
+        target_file = target / ".zshrc"
+        target_file.write_text("zsh config")
+
+        doti.tree.upsert_node(".zshrc", target_file, doti.tree.TARGET)
+
+        all_nodes = doti.target_only().files
+
+        plan = doti.calculate_migrate_plan(all_nodes, [])
+
+        assert len(plan) == 0
+
+    def test_process_migrate_plan_moves_file_and_creates_symlink(
+        self, doti_for_migration
+    ):
+        """Test process_migrate_plan moves file to source and creates symlink."""
+        doti, source, target = doti_for_migration
+
+        target_file = target / ".zshrc"
+        target_file.write_text("zsh config content")
+
+        doti.tree.upsert_node(".zshrc", target_file, doti.tree.TARGET)
+
+        node = doti.tree.get_node(".zshrc")
+        node.change = ChangeType.ADD
+
+        doti.process_migrate_plan([node])
+
+        assert target_file.is_symlink()
+        assert (source / "zshrc").exists()
+        assert (source / "zshrc").read_text() == "zsh config content"
+
+    def test_process_migrate_plan_handles_dot_prefix(self, doti_for_migration):
+        """Test process_migrate_plan correctly handles dot prefix conversion."""
+        doti, source, target = doti_for_migration
+
+        target_file = target / ".zshrc"
+        target_file.write_text("zsh config")
+
+        doti.tree.upsert_node(".zshrc", target_file, doti.tree.TARGET)
+
+        node = doti.tree.get_node(".zshrc")
+        node.change = ChangeType.ADD
+
+        doti.process_migrate_plan([node])
+
+        migrated = source / "zshrc"
+        assert migrated.exists()
+        assert target_file.is_symlink()
+        assert target_file.resolve() == migrated.resolve()
+
+    def test_process_migrate_plan_raises_on_missing_path(self, doti_for_migration):
+        """Test process_migrate_plan raises ValueError when node has no path."""
+        doti, source, target = doti_for_migration
+
+        node = ConfigNode(name="test", src_rel_path=None, dst_rel_path=None)
+        node.change = ChangeType.ADD
+
+        with pytest.raises(ValueError, match="Node does not have a path"):
+            doti.process_migrate_plan([node])

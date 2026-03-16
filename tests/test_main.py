@@ -165,14 +165,138 @@ class TestHandleManage:
 class TestHandleMigrate:
     """Tests for the handle_migrate function."""
 
-    @pytest.mark.skip(
-        reason="handle_migrate is no longer a placeholder, requires TUI mocking"
-    )
-    def test_handle_migrate_is_placeholder(self):
-        """Test handle_migrate is currently a placeholder."""
-        with patch("builtins.print") as mock_print:
-            handle_migrate(None, None)
-            mock_print.assert_not_called()
+    @pytest.fixture
+    def temp_dirs(self):
+        """Create temporary source and target directories."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            source = Path(tmpdir) / "source"
+            target = Path(tmpdir) / "target"
+            source.mkdir()
+            target.mkdir()
+
+            config = source / "config.yaml"
+            config.write_text(f"dotfiles: {source}\nhome: {target}\n")
+
+            yield source, target, config
+
+    def test_handle_migrate_selection_cancelled(self, temp_dirs):
+        """Test handle_migrate when user cancels selection."""
+        source, target, config = temp_dirs
+
+        target_file = target / ".zshrc"
+        target_file.write_text("zsh config")
+
+        with (
+            patch("doti.main.TUI") as mock_tui_class,
+            patch("doti.main.Doti") as mock_doti_class,
+        ):
+            mock_tui = MagicMock()
+            mock_tui_class.return_value = mock_tui
+            mock_doti = MagicMock()
+            mock_doti_class.return_value = mock_doti
+
+            mock_tui.render.return_value = None
+            mock_doti.target_only.return_value.files = {}
+
+            handle_migrate(str(config), None)
+
+            mock_tui.render.assert_called_once()
+            print("Selection cancelled.")
+            mock_tui.print_action_plan.assert_not_called()
+
+    def test_handle_migrate_with_selection_confirm_true(self, temp_dirs):
+        """Test handle_migrate when user confirms changes."""
+        source, target, config = temp_dirs
+
+        target_file = target / ".zshrc"
+        target_file.write_text("zsh config")
+
+        node = ConfigNode(name=".zshrc", dst_rel_path=Path(".zshrc"))
+        node.change = ChangeType.ADD
+
+        with (
+            patch("doti.main.TUI") as mock_tui_class,
+            patch("doti.main.Doti") as mock_doti_class,
+        ):
+            mock_tui = MagicMock()
+            mock_tui_class.return_value = mock_tui
+            mock_doti = MagicMock()
+            mock_doti_class.return_value = mock_doti
+
+            mock_doti.target_only.return_value.files = {".zshrc": node}
+            mock_tui.render.return_value = [node]
+            mock_tui.confirm.return_value = True
+
+            handle_migrate(str(config), None)
+
+            mock_tui.render.assert_called_once()
+            mock_tui.print_action_plan.assert_called_once()
+            mock_tui.confirm.assert_called_once_with("Apply Changes?")
+            mock_doti.process_migrate_plan.assert_called_once()
+
+    def test_handle_migrate_with_selection_confirm_false(self, temp_dirs):
+        """Test handle_migrate when user rejects changes."""
+        source, target, config = temp_dirs
+
+        target_file = target / ".zshrc"
+        target_file.write_text("zsh config")
+
+        node = ConfigNode(name=".zshrc", dst_rel_path=Path(".zshrc"))
+        node.change = ChangeType.ADD
+
+        with (
+            patch("doti.main.TUI") as mock_tui_class,
+            patch("doti.main.Doti") as mock_doti_class,
+        ):
+            mock_tui = MagicMock()
+            mock_tui_class.return_value = mock_tui
+            mock_doti = MagicMock()
+            mock_doti_class.return_value = mock_doti
+
+            mock_doti.target_only.return_value.files = {".zshrc": node}
+            mock_tui.render.return_value = [node]
+            mock_tui.confirm.return_value = False
+
+            handle_migrate(str(config), None)
+
+            mock_tui.render.assert_called_once()
+            mock_tui.print_action_plan.assert_called_once()
+            mock_tui.confirm.assert_called_once_with("Apply Changes?")
+            mock_doti.process_migrate_plan.assert_not_called()
+
+    def test_handle_migrate_without_confirmation(self, temp_dirs):
+        """Test handle_migrate applies changes without confirmation when disabled."""
+        source, target, config = temp_dirs
+
+        target_file = target / ".zshrc"
+        target_file.write_text("zsh config")
+
+        node = ConfigNode(name=".zshrc", dst_rel_path=Path(".zshrc"))
+        node.change = ChangeType.ADD
+
+        with (
+            patch("doti.main.TUI") as mock_tui_class,
+            patch("doti.main.Doti") as mock_doti_class,
+            patch("doti.main.SettingsManager") as mock_settings_class,
+        ):
+            mock_settings = MagicMock()
+            mock_settings.confirm_changes = False
+            mock_settings_class.return_value = mock_settings
+
+            mock_tui = MagicMock()
+            mock_tui_class.return_value = mock_tui
+            mock_doti = MagicMock()
+            mock_doti_class.return_value = mock_doti
+
+            mock_doti.target_only.return_value.files = {".zshrc": node}
+            mock_tui.render.return_value = [node]
+
+            handle_migrate(str(config), None)
+
+            mock_tui.render.assert_called_once()
+            mock_tui.print_action_plan.assert_not_called()
+            mock_tui.confirm.assert_not_called()
+            mock_doti.process_migrate_plan.assert_called_once()
 
 
 class TestFullUserFlow:
