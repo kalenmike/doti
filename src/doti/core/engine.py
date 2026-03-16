@@ -92,10 +92,6 @@ class Doti:
         Raises:
             ValueError: If source and target are the same path or missing.
         """
-
-        if node.src_rel_path == node.dst_rel_path:
-            raise ValueError("Source and Target cannot be the same!\n")
-
         if node.src_rel_path is None or node.dst_rel_path is None:
             raise ValueError("There is nothing to compare!\n")
 
